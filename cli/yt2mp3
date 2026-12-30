@@ -1,0 +1,134 @@
+#!/usr/bin/env bash
+# yt2mp3: paste a YouTube link, press enter, get an MP3 in ~/Downloads.
+set -euo pipefail
+
+VERSION="0.1.0"
+OUT_DIR="${YT2MP3_DIR:-$HOME/Downloads}"
+OPEN_AFTER=0
+
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+  RED=$'\033[31m'; GREEN=$'\033[32m'; DIM=$'\033[2m'; BOLD=$'\033[1m'; RESET=$'\033[0m'
+else
+  RED=""; GREEN=""; DIM=""; BOLD=""; RESET=""
+fi
+
+die() { printf '%syt2mp3:%s %s\n' "$RED" "$RESET" "$*" >&2; exit 1; }
+
+usage() {
+  cat <<USAGE
+yt2mp3 $VERSION: YouTube to MP3, free, in your terminal.
+
+Usage:
+  yt2mp3                 paste links one by one (empty line to quit)
+  yt2mp3 <url> [url...]  convert the given links
+  yt2mp3 -o <url>        convert, then open the MP3
+
+Options:
+  -d, --dir <dir>  Save MP3s here (default: ~/Downloads, or \$YT2MP3_DIR)
+  -o, --open       Open the MP3 when it is ready
+  -h, --help       Show this help
+  -V, --version    Show the version
+USAGE
+}
+
+# Only YouTube video links. Returns a clean watch URL so nothing else reaches yt-dlp.
+normalize_url() {
+  local url="$1" id=""
+  url="${url#"${url%%[![:space:]]*}"}"; url="${url%"${url##*[![:space:]]}"}"
+  case "$url" in
+    *youtube.com/watch*|*youtube-nocookie.com/watch*) id="$(sed -n 's/.*[?&]v=\([A-Za-z0-9_-]\{11\}\).*/\1/p' <<<"$url")" ;;
+    *youtu.be/*) id="$(sed -n 's#.*youtu\.be/\([A-Za-z0-9_-]\{11\}\).*#\1#p' <<<"$url")" ;;
+    *youtube.com/shorts/*|*youtube.com/live/*|*youtube.com/embed/*)
+      id="$(sed -n 's#.*youtube\.com/[a-z]*/\([A-Za-z0-9_-]\{11\}\).*#\1#p' <<<"$url")" ;;
+  esac
+  [ -n "$id" ] || return 1
+  printf 'https://www.youtube.com/watch?v=%s\n' "$id"
+}
+
+# file:// URL with spaces and other unsafe bytes percent-encoded.
+file_url() {
+  local LC_ALL=C s="$1" out="" c i
+  for ((i = 0; i < ${#s}; i++)); do
+    c="${s:i:1}"
+    case "$c" in
+      [A-Za-z0-9/._~-]) out+="$c" ;;
+      *) out+="$(printf '%%%02X' "'$c")" ;;
+    esac
+  done
+  printf 'file://%s' "$out"
+}
+
+# Prints a clickable path (OSC 8 hyperlink) in terminals that support it.
+print_link() {
+  local path="$1"
+  if [ -t 1 ]; then
+    printf '\033]8;;%s\033\\%s\033]8;;\033\\\n' "$(file_url "$path")" "$path"
+  else
+    printf '%s\n' "$path"
+  fi
+}
+
+convert() {
+  local url clean saved
+  url="$1"
+  clean="$(normalize_url "$url")" || { printf '%snot a YouTube video link:%s %s\n' "$RED" "$RESET" "$url" >&2; return 1; }
+
+  saved="$(mktemp)"
+  printf '%s->%s %s\n' "$DIM" "$RESET" "$clean"
+  if ! yt-dlp \
+      --no-playlist \
+      --extract-audio --audio-format mp3 --audio-quality 0 \
+      --embed-metadata --embed-thumbnail \
+      --paths "$OUT_DIR" \
+      --output '%(title).180B.%(ext)s' \
+      --print-to-file after_move:filepath "$saved" \
+      --progress --no-warnings \
+      "$clean"; then
+    rm -f "$saved"
+    printf '%sdownload failed:%s %s\n' "$RED" "$RESET" "$clean" >&2
+    return 1
+  fi
+
+  local file
+  file="$(tail -n1 "$saved")"
+  rm -f "$saved"
+  printf '%s%ssaved%s ' "$GREEN" "$BOLD" "$RESET"
+  print_link "$file"
+  [ "$OPEN_AFTER" -eq 1 ] && open_file "$file"
+  return 0
+}
+
+open_file() {
+  if command -v open >/dev/null 2>&1; then open "$1"
+  elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$1" >/dev/null 2>&1 &
+  fi
+}
+
+urls=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -d|--dir) OUT_DIR="${2:?--dir needs a directory}"; shift 2 ;;
+    -o|--open) OPEN_AFTER=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    -V|--version) echo "yt2mp3 $VERSION"; exit 0 ;;
+    -*) usage >&2; die "unknown option: $1" ;;
+    *) urls+=("$1"); shift ;;
+  esac
+done
+
+command -v yt-dlp >/dev/null 2>&1 || die "yt-dlp is not installed (macOS: brew install yt-dlp)"
+command -v ffmpeg >/dev/null 2>&1 || die "ffmpeg is not installed (macOS: brew install ffmpeg)"
+mkdir -p "$OUT_DIR"
+
+failed=0
+if [ "${#urls[@]}" -gt 0 ]; then
+  for u in "${urls[@]}"; do convert "$u" || failed=1; done
+  exit "$failed"
+fi
+
+printf '%syt2mp3%s  paste a YouTube link and press enter %s(empty line to quit)%s\n' "$BOLD" "$RESET" "$DIM" "$RESET"
+while IFS= read -r -p "> " line; do
+  [ -z "${line// /}" ] && break
+  convert "$line" || true
+  echo
+done
