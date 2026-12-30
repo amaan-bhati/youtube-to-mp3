@@ -1,1 +1,18 @@
 @import "tailwindcss";
+
+@theme {
+  --color-yt-bg: #0f0f0f;
+  --color-yt-raised: #212121;
+  --color-yt-field: #121212;
+  --color-yt-border: #303030;
+  --color-yt-hover: #272727;
+  --color-yt-text: #f1f1f1;
+  --color-yt-muted: #aaaaaa;
+  --color-yt-red: #ff0033;
+  --color-yt-blue: #3ea6ff;
+  --font-sans: var(--font-roboto), Arial, sans-serif;
+}
+
+html {
+  color-scheme: dark;
+}
