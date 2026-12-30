@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 export default function Header() {
   return (
     <header className="sticky top-0 z-10 flex h-14 items-center justify-between bg-yt-bg px-4">
@@ -11,14 +13,14 @@ export default function Header() {
             <path d="M21 6H3V5h18v1zm0 5H3v1h18v-1zm0 6H3v1h18v-1z" />
           </svg>
         </button>
-        <a href="/" className="flex items-center gap-1" aria-label="yt2mp3 home">
+        <Link href="/" className="flex items-center gap-1" aria-label="yt2mp3 home">
           <span className="grid h-5 w-7 place-items-center rounded-md bg-yt-red">
             <svg viewBox="0 0 24 24" className="size-3.5 fill-white" aria-hidden>
               <path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z" />
             </svg>
           </span>
           <span className="text-xl font-bold tracking-tighter">yt2mp3</span>
-        </a>
+        </Link>
       </div>
       <span className="flex items-center gap-2 rounded-full border border-yt-border px-3 py-1.5 text-sm font-medium text-yt-blue">
         <svg viewBox="0 0 24 24" className="size-5 fill-current" aria-hidden>
